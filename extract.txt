@@ -1,0 +1,239 @@
+Number of cells: 152
+
+=== Notebook Structure (Headings) ===
+# Tesla Stock Price Forecasting Using Machine Learning and Deep Learning
+### *A Time-Series Forecasting and Comparative Model Analysis*
+## 1. Executive Summary
+## 2. Problem Statement
+## 3. Use Case
+## 4. Objectives
+## 5. Why Tesla Stock Forecasting?
+## 6. Dataset Description
+## 7. Import Libraries
+## 8. Load Dataset
+### Dataset Summary Table
+## 9. Data Validation
+## 10. Exploratory Data Analysis & Financial Time-Series Analysis
+### Plot 1 — Tesla Closing Price Over Time
+### Plot 2 — OHLC Price Trend
+### Plot 3 — Trading Volume Over Time
+### Plot 4 — Daily Return Distribution
+### Plot 5 — Rolling Volatility
+### Plot 6 — Correlation Heatmap
+### Plot 7 — Moving Average Comparison
+### Plot 8 — Volume vs. Price Movement
+### Yearly Return Summary
+## 11. Feature Engineering
+### Feature Dictionary
+## 12. Target Definition
+## 13. Time-Series Train / Validation / Test Split
+## 14. Data Preprocessing
+## 15. Baseline Forecasting (Naive Persistence)
+## 16. Traditional Machine Learning Models
+### Bonus: Return Forecasting (Task B) with the Same Traditional Models
+## 17. Teacher-Style LSTM Implementation
+#### A quick primer: why LSTM?
+### Training vs. Validation Loss
+## 18. Enhanced LSTM Model
+## 19. GRU Model
+## 20. Hyperparameter Experiments
+## 21. Model Comparison
+## 22. Walk-Forward Validation
+## 23. Error Analysis
+### Residual Distribution
+### Absolute Error and Prediction Error Over Time
+### Largest Errors
+### Error vs. Volatility
+## 24. Explainability
+### Permutation Importance (Random Forest, on the validation set)
+## 25. Ablation Study
+## 26. Final Model Selection
+### Saving the Trained Model
+## 27. Final Test Evaluation
+## 28. Final Actual vs Predicted Visualization
+## 29. Forecasting Demonstration
+## 30. Limitations
+## 31. Ethical / Financial Disclaimer
+## 32. Conclusion
+## 33. Future Improvements
+
+=== Code cell snippets (containing model / save / predict) ===
+--- Code Cell 8 ---
+import os
+import sys
+import warnings
+import platform
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+import seaborn as sns
+import sklearn
+from sklearn.preprocessing import MinMaxScaler
+from sklearn.linear_model import LinearRegression
+from sklearn.ensemble import RandomForestRegressor, GradientBoostingRegressor
+from sklearn.inspection import permutation_importance
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+import tensorflow as tf
+from tensorflow.keras.models import Sequential
+from tensorflow.keras.layers import LSTM, GRU, Dense, Dropout, Input
+from tensorflow.keras.callbacks import EarlyStopping
+--- Code Cell 56 ---
+model_df = feat.dropna().copy()
+print("Rows after dropping NaNs:", len(model_df))
+print("First usable date:", model_df.index.min().date())
+print("Last usable date :", model_df.index.max().date())
+--- Code Cell 57 ---
+n_total = len(model_df)
+train_df = model_df.iloc[:train_end]
+val_df = model_df.iloc[train_end:val_end]
+test_df = model_df.iloc[val_end:]
+--- Code Cell 65 ---
+def evaluate_regression(y_true, y_pred, model_name):
+return {"Model": model_name, "MAE": mae, "RMSE": rmse, "R2": r2}
+# Naive baseline: predicted next Close = today's Close, evaluated on the TEST period
+naive_preds = test_df["Close"].values  # predicting Close_t as Close_{t+1}
+--- Code Cell 67 ---
+tabular_models = {
+tabular_val_predictions = {}
+tabular_test_predictions = {}
+for name, model in tabular_models.items():
+model.fit(X_train_tab, y_train_tab)
+val_pred = model.predict(X_val_tab)
+test_pred = model.predict(X_test_tab)
+tabular_val_predictions[name] = val_pred
+tabular_test_predictions[name] = test_pred
+print("\nAll traditional ML models trained on the TRAIN split.")
+--- Code Cell 68 ---
+for name in tabular_models:
+metrics = evaluate_regression(y_test_tab, tabular_test_predictions[name], name)
+results.append(metrics)
+--- Code Cell 71 ---
+for name, model_class in [
+model_class.fit(X_train_tab, y_train_ret)
+pred_ret = model_class.predict(X_test_tab)
+return_results.append({"Model": name, "Test R2 on next-day RETURN": r2_ret})
+--- Code Cell 76 ---
+teacher_model = Sequential([
+teacher_model.compile(optimizer="adam", loss="mse", metrics=["mae"])
+teacher_model.summary()
+--- Code Cell 77 ---
+teacher_history = teacher_model.fit(
+--- Code Cell 80 ---
+# Predict on the TEST set and inverse-transform back to real price units
+teacher_test_pred_scaled = teacher_model.predict(x_test_teacher, verbose=0)
+teacher_metrics = evaluate_regression(
+results.append(teacher_metrics)
+teacher_metrics
+--- Code Cell 86 ---
+def build_lstm_model(lookback, n_features, units1=64, units2=32, dropout=0.2, learning_rate=0.001):
+model = Sequential([
+model.compile(optimizer=optimizer, loss="mse", metrics=["mae"])
+return model
+enhanced_lstm_model = build_lstm_model(LOOKBACK_ENHANCED, n_features)
+enhanced_lstm_model.summary()
+--- Code Cell 87 ---
+enhanced_history = enhanced_lstm_model.fit(
+--- Code Cell 89 ---
+enh_test_pred_scaled = enhanced_lstm_model.predict(x_test_enh, verbose=0)
+enh_metrics = evaluate_regression(enh_test_actual.ravel(), enh_test_pred.ravel(), "Enhanced LSTM (multi-feature)")
+results.append(enh_metrics)
+enh_metrics
+--- Code Cell 92 ---
+def build_gru_model(lookback, n_features, units1=64, units2=32, dropout=0.2, learning_rate=0.001):
+model = Sequential([
+model.compile(optimizer=optimizer, loss="mse", metrics=["mae"])
+return model
+gru_model = build_gru_model(LOOKBACK_ENHANCED, n_features)
+gru_model.summary()
+--- Code Cell 93 ---
+gru_history = gru_model.fit(
+--- Code Cell 95 ---
+gru_test_pred_scaled = gru_model.predict(x_test_enh, verbose=0)
+gru_metrics = evaluate_regression(gru_test_actual.ravel(), gru_test_pred.ravel(), "GRU (multi-feature)")
+results.append(gru_metrics)
+gru_metrics
+--- Code Cell 98 ---
+lstm_gru_compare = pd.DataFrame([enh_metrics, gru_metrics]).set_index("Model")
+print(f"Enhanced LSTM parameters: {enhanced_lstm_model.count_params():,}")
+print(f"GRU parameters          : {gru_model.count_params():,}")
+--- Code Cell 101 ---
+model = build_lstm_model(lookback, n_features, units1, units2, dropout, learning_rate)
+hist = model.fit(x_tr, y_tr, validation_data=(x_va, y_va),
+val_pred_scaled = model.predict(x_va, verbose=0)
+--- Code Cell 107 ---
+metrics_to_plot = ["RMSE", "MAE", "R2"]
+for ax, metric in zip(axes, metrics_to_plot):
+sorted_df = results_df.sort_values(metric, ascending=(metric != "R2"))
+ax.barh(sorted_df.index, sorted_df[metric], color=colors_bar[:len(sorted_df)])
+ax.set_title(f"{metric} by Model")
+ax.set_xlabel(metric)
+--- Code Cell 110 ---
+full_feature_matrix = model_df[FULL_FEATURE_COLUMNS].values
+full_target = model_df[TARGET_COLUMN].values
+full_dates = model_df.index
+initial_train_end = int(len(model_df) * 0.70)
+remaining = len(model_df) - initial_train_end
+fold_val_end = fold_train_end + fold_size if fold < N_FOLDS - 1 else len(model_df)
+fold_model = RandomForestRegressor(n_estimators=200, max_depth=8, random_state=RANDOM_SEED, n_jobs=-1)
+fold_model.fit(X_fold_train, y_fold_train)
+fold_pred = fold_model.predict(X_fold_val)
+--- Code Cell 114 ---
+if enh_metrics["RMSE"] <= gru_metrics["RMSE"]:
+print(f"Mean residual: {residuals.mean():.3f}  (positive = model under-predicts on average)")
+--- Code Cell 125 ---
+rf_model = tabular_models["Random Forest"]
+gb_model = tabular_models["Gradient Boosting"]
+"Random Forest Importance": rf_model.feature_importances_,
+"Gradient Boosting Importance": gb_model.feature_importances_,
+--- Code Cell 128 ---
+rf_model, X_val_tab, y_val_tab, n_repeats=10, random_state=RANDOM_SEED, n_jobs=-1
+--- Code Cell 131 ---
+model = RandomForestRegressor(n_estimators=200, max_depth=8, random_state=RANDOM_SEED, n_jobs=-1)
+model.fit(train_df[cols].values, y_train_tab)
+val_pred = model.predict(val_df[cols].values)
+--- Code Cell 135 ---
+# Validation RMSE for each deep-learning model (recomputed cleanly here for the selection decision)
+enh_val_pred_scaled = enhanced_lstm_model.predict(x_val_enh, verbose=0)
+gru_val_pred_scaled = gru_model.predict(x_val_enh, verbose=0)
+teacher_val_pred_scaled = teacher_model.predict(x_val_teacher, verbose=0)
+{"Model": "Teacher-Style LSTM (univariate)", "Validation RMSE": teacher_val_rmse,
+"Params": enhanced_lstm_model.count_params()},
+{"Model": "Enhanced LSTM (multi-feature)", "Validation RMSE": enh_val_rmse,
+"Params": enhanced_lstm_model.count_params()},
+{"Model": "GRU (multi-feature)", "Validation RMSE": gru_val_rmse,
+"Params": gru_model.count_params()},
+{"Model": f"Best hyperparameter config ({best_hyperparam_row['Experiment']})",
+--- Code Cell 137 ---
+candidate_models = {
+"Enhanced LSTM (multi-feature)": (enhanced_lstm_model, enh_val_rmse, x_test_enh, y_test_enh),
+"GRU (multi-feature)": (gru_model, gru_val_rmse, x_test_enh, y_test_enh),
+FINAL_MODEL_NAME = min(candidate_models, key=lambda k: candidate_models[k][1])
+final_model, final_val_rmse, x_test_final, y_test_final = candidate_models[FINAL_MODEL_NAME]
+print(f"Selected final model (by validation RMSE): {FINAL_MODEL_NAME}")
+print(f"Validation RMSE of selected model: {final_val_rmse:.3f}")
+--- Code Cell 139 ---
+MODEL_SAVE_PATH = "tesla_stock_model.keras"
+final_model.save(MODEL_SAVE_PATH)
+print(f"Final model ({FINAL_MODEL_NAME}) saved to: {MODEL_SAVE_PATH}")
+from tensorflow.keras.models import load_model
+reloaded_model = load_model(MODEL_SAVE_PATH)
+print("Reload check - model summary:")
+reloaded_model.summary()
+--- Code Cell 141 ---
+final_test_pred_scaled = final_model.predict(x_test_final, verbose=0)
+final_test_metrics = evaluate_regression(
+final_test_actual.ravel(), final_test_pred.ravel(), f"FINAL MODEL: {FINAL_MODEL_NAME}"
+print(f"Final Test MAE : {final_test_metrics['MAE']:.3f}")
+print(f"Final Test RMSE: {final_test_metrics['RMSE']:.3f}")
+print(f"Final Test R2  : {final_test_metrics['R2']:.4f}")
+if final_test_metrics["RMSE"] < naive_rmse:
+print("-> The final model BEATS the naive baseline on test RMSE.")
+print("-> The final model does NOT beat the naive baseline on test RMSE.")
+--- Code Cell 146 ---
+last_window_X = model_df[FULL_FEATURE_COLUMNS].values[-LOOKBACK_ENHANCED:]
+next_step_pred_scaled = final_model.predict(last_window_X_scaled, verbose=0)
+last_actual_date = model_df.index[-1]
+last_actual_close = model_df["Close"].iloc[-1]
+print("Illustrative next-step model forecast based on historical data (NOT a real market prediction)")
+print(f"Model forecast for Close   : ${next_step_pred_price:.2f}")
